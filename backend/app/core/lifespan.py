@@ -25,6 +25,13 @@ async def lifespan(app: FastAPI):
     try:
         app.state.movie_repository = MovieRepository.load()
         app.state.artifacts_loaded = True
+        # Return load-time arenas to the OS (matters on 512 MB hosts).
+        try:
+            import ctypes, gc
+            gc.collect()
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except Exception:
+            pass
         app.state.startup_seconds = time.perf_counter() - start
         logger.info(
             "Artifacts loaded: %d movies in memory (%.2fs).",

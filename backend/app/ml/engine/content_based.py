@@ -120,7 +120,7 @@ class ContentBasedRecommender(RecommenderStrategy):
         with open(artifacts_dir / "content_recommender.pkl", "rb") as f:
             data = pickle.load(f)
         return cls(
-            tfidf_matrix=data["tfidf_matrix"],
+            tfidf_matrix=data["tfidf_matrix"].astype("float32"),  # half the RAM, same rankings
             movie_ids=data["movie_ids"],
             movie_features=data["movie_features"],
             top_k=data["top_k"],

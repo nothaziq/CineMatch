@@ -1,0 +1,35 @@
+# Render Blueprint for CineMatch backend (free tier).
+# Place at repo root as render.yaml, OR create the service manually in the
+# Render dashboard with the same settings (see DEPLOY-CHECKLIST.md).
+# Frontend stays on Vercel (frontend/vercel.json already exists).
+services:
+  - type: web
+    name: cinematch-backend
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      # Set in Render dashboard (never commit values):
+      - key: TMDB_API_KEY
+        sync: false
+      - key: TMDB_ACCESS_TOKEN
+        sync: false
+      # Vercel production origin, e.g. https://cinematch.vercel.app
+      - key: CORS_ORIGINS
+        sync: false
+      # Optional: allow Vercel preview deployments
+      - key: CORS_ORIGIN_REGEX
+        value: https://cinematch-.*\.vercel\.app
+      # Keep glibc arenas small on the 512 MB free instance
+      - key: MALLOC_ARENA_MAX
+        value: "2"
+      # Critical on 512 MB: pyarrow's default memory pool retains ~140 MB.
+      # Measured peak RSS 619 MB stock -> 474 MB with this + the
+      # memory-optimizations.patch in this folder (see verification.md).
+      - key: ARROW_DEFAULT_MEMORY_POOL
+        value: system
+      - key: PYTHONUNBUFFERED
+        value: "1"

@@ -30,7 +30,19 @@ class MovieRepository:
             raise FileNotFoundError(
                 f"{movies_path} not found. Run `python -m app.ml.pipeline.build_artifacts` first."
             )
-        movies = pd.read_parquet(movies_path)
+        # Memory-lean load for 512 MB free-tier hosts: skip columns the API
+        # never reads (tags_blob is pipeline-only; title/genres duplicate
+        # clean_title/genres_list) and downcast numerics.
+        import pyarrow.parquet as pq
+        drop = {"tags_blob", "title", "genres"}
+        cols = [c for c in pq.read_schema(movies_path).names if c not in drop]
+        movies = pd.read_parquet(movies_path, columns=cols)
+        for c in ("avg_rating", "weighted_rating", "trending_score", "runtime", "tmdbId"):
+            if c in movies:
+                movies[c] = movies[c].astype("float32")
+        for c in ("movieId", "rating_count", "recent_rating_count", "imdbId"):
+            if c in movies:
+                movies[c] = movies[c].astype("int32")
         recommender = ContentBasedRecommender.load(settings.artifacts_dir)
         return cls(movies, recommender)
 
@@ -86,9 +98,11 @@ class MovieRepository:
         return df.iloc[start:end], total_items
 
     def genre_counts(self) -> list[tuple[str, int]]:
-        exploded = self._movies["genres_list"].explode().dropna()
-        counts = exploded.value_counts()
-        return list(counts.items())
+        # Cached: explode() on 87k rows spikes memory on small instances.
+        if getattr(self, "_genre_counts", None) is None:
+            exploded = self._movies["genres_list"].explode().dropna()
+            self._genre_counts = list(exploded.value_counts().items())
+        return self._genre_counts
 
     @staticmethod
     def total_pages(total_items: int, page_size: int) -> int:
